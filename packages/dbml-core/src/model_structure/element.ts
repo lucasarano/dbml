@@ -33,6 +33,8 @@ class ElementError extends Error {
 }
 
 class Element {
+  // Assigned by each subclass's generateId()
+  declare id: number;
   token: Token;
   selection: any;
 
