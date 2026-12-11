@@ -199,6 +199,25 @@ Table "users" {
   });
 });
 
+describe('@dbml/core - DbmlExporter index notes', () => {
+  const DBML_WITH_INDEX_NOTES = `
+Table "users" {
+  "id" integer
+  "email" varchar
+
+  Indexes {
+    id [note: 'Primary lookup']
+    (id, email) [unique, name: "users_id_email", note: 'Composite lookup']
+  }
+}`.trim();
+
+  test('exports the note of an index', () => {
+    const database = (new Parser()).parse(DBML_WITH_INDEX_NOTES, 'dbmlv2');
+    const res = DbmlExporter.export(database.normalize(), { includeRecords: true });
+    expect(res.trim()).toBe(DBML_WITH_INDEX_NOTES);
+  });
+});
+
 describe('@dbml/core - ModelExporter table groups', () => {
   test('does not schema-qualify TableGroup names', () => {
     const database = (new Parser()).parse(
