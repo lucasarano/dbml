@@ -221,7 +221,7 @@ class PostgresExporter {
 
       let line = '';
       if (field.increment) {
-        const typicalIntergers = new Set(['BIGINT', 'INT', 'INTEGER', 'SMALLINT']);
+        const typicalIntergers = new Set(['BIGINT', 'INT', 'INTEGER', 'SMALLINT', 'INT2', 'INT4', 'INT8']);
         const incrementIntergers = new Set(['SMALLSERIAL', 'SERIAL', 'BIGSERIAL']);
         const typeRaw = field.type.type_name.toUpperCase();
         let type = '';

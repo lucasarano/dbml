@@ -37,3 +37,18 @@ Table "table8" {
   "id" intaaaa [pk, increment]
   "name" varchar
 }
+
+Table "table9" {
+  "id" int2 [pk, increment]
+  "name" varchar
+}
+
+Table "table10" {
+  "id" int4 [pk, increment]
+  "name" varchar
+}
+
+Table "table11" {
+  "id" int8 [pk, increment]
+  "name" varchar
+}
