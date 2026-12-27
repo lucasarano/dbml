@@ -223,6 +223,29 @@ describe('[example - record] composite unique constraints', () => {
     expect(db.records[0].values[2][2].type).toBe('datetime');
     expect(db.records[0].values[2][2].value).toBe('2024-01-03');
   });
+
+  test('should not check unique indexes that contain an expression', () => {
+    const source = `
+      Table users {
+        id int [pk]
+        tenant_id int
+        email varchar
+
+        indexes {
+          (\`lower(email)\`) [unique]
+          (tenant_id, \`lower(email)\`) [unique]
+        }
+      }
+      records users(id, tenant_id, email) {
+        1, 1, "alice@example.com"
+        2, 1, "bob@example.com"
+      }
+    `;
+    const result = interpret(source);
+
+    expect(result.getErrors().length).toBe(0);
+    expect(result.getInfos().length).toBe(0);
+  });
 });
 
 describe('[example - record] simple unique constraints', () => {

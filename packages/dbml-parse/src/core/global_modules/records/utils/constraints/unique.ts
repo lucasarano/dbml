@@ -49,7 +49,8 @@ function collectUniqueConstraints (compiler: Compiler, tableSymbol: TableSymbol)
 
       if (!Array.isArray(result)) return [];
       return (result as Index[])
-        .filter((e) => e.unique)
+        // Expressions are not evaluated against the records, so such an index cannot be checked
+        .filter((e) => e.unique && e.columns.every((c) => c.type !== 'expression'))
         .map((e) => compact(
           e.columns.map(
             (c) => columnSymbolMap[c.value],
