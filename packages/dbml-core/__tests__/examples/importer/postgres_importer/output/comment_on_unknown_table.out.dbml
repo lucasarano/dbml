@@ -1,0 +1,5 @@
+Table "users" {
+  "id" int [pk]
+  "name" text [note: 'Full name']
+  Note: 'People who can sign in'
+}

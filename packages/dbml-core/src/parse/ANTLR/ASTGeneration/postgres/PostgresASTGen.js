@@ -1062,6 +1062,8 @@ export default class PostgresASTGen extends PostgreSQLParserVisitor {
       const schemaName = names.length > 2 ? names[names.length - 3] : undefined;
 
       const table = findTable(this.data.tables, schemaName, tableName);
+      if (!table) return;
+
       const field = table.fields.find((field) => field.name === fieldName);
 
       if (!field) return;
