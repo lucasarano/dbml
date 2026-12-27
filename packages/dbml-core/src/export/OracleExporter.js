@@ -357,8 +357,11 @@ class OracleExporter {
         const refTableName = this.buildTableNameWithSchema(model, refEndpointSchema, refEndpointTable);
         line += ` FOREIGN KEY ${foreignEndpointFieldNameString} REFERENCES ${refTableName} ${refEndpointFieldNameString}`;
 
-        if (ref.onDelete) {
-          line += ` ON DELETE ${ref.onDelete.toUpperCase()}`;
+        // Oracle only has ON DELETE CASCADE and ON DELETE SET NULL. Leaving the clause out
+        // blocks deleting a referenced row, which is what restrict and no action do.
+        const onDelete = ref.onDelete ? ref.onDelete.toUpperCase() : null;
+        if (onDelete === 'CASCADE' || onDelete === 'SET NULL') {
+          line += ` ON DELETE ${onDelete}`;
         }
 
         line += ' DEFERRABLE INITIALLY IMMEDIATE;\n';

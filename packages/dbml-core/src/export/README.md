@@ -23,7 +23,7 @@ Currently, our exporter supports Oracle version 19c syntax.
 | Index with an expression | Function-based index |  |
 | Composite index | Index on multiple columns |  |
 | **Relationship** | Foreign key |  |
-| `delete` | ON DELETE clause |  |
+| `delete` | ON DELETE clause | Only `cascade` and `set null`. `restrict` and `no action` give a foreign key without the clause, which blocks deleting a referenced row. `set default` is left out |
 | `update` | ❌ |  |
 | Many-to-many relationship | ❌ | Use junction table |
 | **Composite keys** |  |  |

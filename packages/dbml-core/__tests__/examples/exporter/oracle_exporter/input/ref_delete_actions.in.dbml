@@ -1,0 +1,24 @@
+/*
+Oracle only has ON DELETE CASCADE and ON DELETE SET NULL.
+Its default already blocks deleting a referenced row,
+so restrict and no action need no clause, and set default has no equivalent.
+*/
+
+Table users {
+  id int [pk]
+}
+
+Table posts {
+  id int [pk]
+  author_id int
+  editor_id int
+  reviewer_id int
+  owner_id int
+  creator_id int
+}
+
+Ref: posts.author_id > users.id [delete: cascade]
+Ref: posts.editor_id > users.id [delete: set null]
+Ref: posts.reviewer_id > users.id [delete: restrict]
+Ref: posts.owner_id > users.id [delete: no action]
+Ref: posts.creator_id > users.id [delete: set default]
