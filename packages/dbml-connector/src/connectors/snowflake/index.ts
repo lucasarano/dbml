@@ -315,13 +315,11 @@ const generateIndexes = async (conn: Connection, databaseName: string, schemas: 
     const key = `${schemaName}.${tableName}`;
 
     if (columnNames.length < 2) {
-      acc.tableConstraints[key] = {
-        [columnNames[0]]: {
-          pk: primary,
-          unique,
-          checks: [],
-        },
-      };
+      const columnName = columnNames[0];
+      if (!acc.tableConstraints[key]) acc.tableConstraints[key] = {};
+      if (!acc.tableConstraints[key][columnName]) acc.tableConstraints[key][columnName] = { checks: [] };
+      acc.tableConstraints[key][columnName].pk ||= primary;
+      acc.tableConstraints[key][columnName].unique ||= unique;
       return acc;
     }
 
