@@ -32,6 +32,14 @@ const COMMENT_OBJECT_TYPE = {
   TABLE: 'table',
 };
 
+const POSTGRES_ESCAPES = {
+  b: '\b',
+  f: '\f',
+  n: '\n',
+  r: '\r',
+  t: '\t',
+};
+
 const findTable = (tables, schemaName, tableName) => {
   const realSchemaName = schemaName ?? DEFAULT_SCHEMA_NAME;
   const table = tables.find((table) => {
@@ -44,6 +52,29 @@ const findTable = (tables, schemaName, tableName) => {
 export default class PostgresASTGen extends PostgreSQLParserVisitor {
   static unquoteString (literal) {
     return literal.slice(1, -1).replace(/''/g, "'");
+  }
+
+  // E'...', with the backslash escapes of https://www.postgresql.org/docs/current/sql-syntax-lexical.html#SQL-SYNTAX-STRINGS-ESCAPE
+  static unquoteEscapeString (literal) {
+    return literal.slice(2, -1).replace(
+      /((?:\\(?:[0-7]{1,3}|x[0-9a-fA-F]{1,2}))+)|\\u([0-9a-fA-F]{4})|\\U([0-9a-fA-F]{8})|\\(.)|''/gs,
+      (match, bytes, shortUnicode, longUnicode, char) => {
+        // Octal and hex escapes are bytes, and several of them can make one UTF-8 character
+        if (bytes) {
+          const codes = bytes.split('\\').slice(1).map((escape) => (
+            escape[0] === 'x' ? parseInt(escape.slice(1), 16) : parseInt(escape, 8) & 0xff
+          ));
+          return new TextDecoder().decode(new Uint8Array(codes));
+        }
+        if (shortUnicode || longUnicode) {
+          const codePoint = parseInt(shortUnicode || longUnicode, 16);
+          // PostgreSQL rejects code points past U+10FFFF; keep such an escape as it is written
+          return codePoint <= 0x10FFFF ? String.fromCodePoint(codePoint) : match;
+        }
+        if (char) return POSTGRES_ESCAPES[char] ?? char;
+        return "'";
+      },
+    );
   }
 
   static quoteString (value) {
@@ -1089,8 +1120,15 @@ export default class PostgresASTGen extends PostgreSQLParserVisitor {
 
   // StringConstant | UnicodeEscapeStringConstant | BeginDollarStringConstant DollarText* EndDollarStringConstant | EscapeStringConstant
   visitAnysconst (ctx) {
+    if (ctx.EscapeStringConstant()) {
+      return PostgresASTGen.unquoteEscapeString(ctx.EscapeStringConstant().getText());
+    }
+    // $tag$...$tag$: the text between the tags is taken as it is
+    if (ctx.BeginDollarStringConstant()) {
+      return ctx.DollarText().map((text) => text.getText()).join('');
+    }
     const value = ctx.getChild(0).getText();
-    // TODO: decode backslash escapes for EscapeStringConstant (E'...')
+    // TODO: decode Unicode escapes for UnicodeEscapeStringConstant (U&'...')
     return ctx.StringConstant()
       ? PostgresASTGen.unquoteString(value)
       : value.slice(1, -1);

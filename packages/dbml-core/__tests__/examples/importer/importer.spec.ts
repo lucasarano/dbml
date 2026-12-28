@@ -104,4 +104,23 @@ describe('@dbml/core - importer string defaults', () => {
     expect(dbml).toContain("[default: 'Don\\'t']");
     expect(dbml).toContain("[default: 'xxx']");
   });
+
+  test('postgres decodes escape strings and dollar-quoted strings', () => {
+    const sql = `
+      CREATE TABLE t (
+        a varchar(20) DEFAULT E'Don\\'t',
+        b varchar(20) DEFAULT E'C:\\\\temp\\x41\\102\\u00e9\\303\\251',
+        c varchar(20) DEFAULT $$O'Brien$$
+      );
+      COMMENT ON TABLE t IS E'line 1\\nline 2';
+      COMMENT ON COLUMN t.c IS $note$Set by the 'import' job$note$;
+      INSERT INTO t (a, c) VALUES (E'it''s', $$$$);
+    `;
+    const dbml = importer.import(sql, 'postgres');
+    expect(dbml).toContain("\"a\" varchar(20) [default: 'Don\\'t']");
+    expect(dbml).toContain("\"b\" varchar(20) [default: 'C:\\\\tempABéé']");
+    expect(dbml).toContain("\"c\" varchar(20) [default: 'O\\'Brien', note: '''Set by the \\'import\\' job''']");
+    expect(dbml).toContain("Note: '''line 1\nline 2'''");
+    expect(dbml).toContain("'it\\'s', ''");
+  });
 });
