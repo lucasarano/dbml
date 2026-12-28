@@ -1,4 +1,5 @@
 import fs from 'fs';
+import { createConnection } from 'mysql2/promise';
 import path from 'path';
 import { Client } from 'pg';
 import { scanDirNames } from './testHelpers';
@@ -165,6 +166,56 @@ describe('@dbml/connector', () => {
       ]);
     } finally {
       await client.query(`DROP SCHEMA IF EXISTS "${schema}" CASCADE`);
+      await client.end();
+    }
+  });
+
+  test('mysql reads each check constraint once', async () => {
+    const testDir = path.join(__dirname, 'connectors', 'mysql');
+    const { connection } = JSON.parse(fs.readFileSync(path.join(testDir, 'connection.json'), 'utf-8'));
+    const database = `dbml_checks_${Math.random().toString(16).slice(2)}`;
+    const copy = `${database}_copy`;
+    const client = await createConnection(connection);
+
+    try {
+      for (const db of [database, copy]) {
+        await client.query(`CREATE DATABASE \`${db}\``);
+        // MySQL names these checks products_chk_1 and products_chk_2 in both databases
+        await client.query(`
+          CREATE TABLE \`${db}\`.products (
+            id int PRIMARY KEY,
+            price int CHECK (price > 0),
+            discount int,
+            CHECK (discount < price)
+          )
+        `);
+      }
+      // a check may have the same name as a foreign key
+      await client.query(`
+        CREATE TABLE \`${database}\`.orders (
+          id int PRIMARY KEY,
+          product_id int,
+          CONSTRAINT orders_product CHECK (product_id > 0),
+          CONSTRAINT orders_product FOREIGN KEY (product_id) REFERENCES \`${database}\`.products (id)
+        )
+      `);
+
+      const url = new URL(connection);
+      url.pathname = `/${database}`;
+      const schemaJson = await connector.fetchSchemaJson(url.toString(), 'mysql');
+
+      expect(schemaJson.tableConstraints.products.price.checks).toEqual([
+        { name: 'products_chk_1', expression: '`price` > 0' },
+      ]);
+      expect(schemaJson.checks.products).toEqual([
+        { name: 'products_chk_2', expression: '`discount` < `price`' },
+      ]);
+      expect(schemaJson.tableConstraints.orders.product_id.checks).toEqual([
+        { name: 'orders_product', expression: '`product_id` > 0' },
+      ]);
+    } finally {
+      await client.query(`DROP DATABASE IF EXISTS \`${database}\``);
+      await client.query(`DROP DATABASE IF EXISTS \`${copy}\``);
       await client.end();
     }
   });

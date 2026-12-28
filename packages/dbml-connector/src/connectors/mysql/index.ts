@@ -403,7 +403,9 @@ async function generateCheckConstraints (client: Connection, schemaName: string)
       cc.check_clause as checkClause
     from information_schema.check_constraints cc
     join information_schema.table_constraints tc
-      on cc.constraint_name = tc.constraint_name
+      on cc.constraint_schema = tc.constraint_schema
+      and cc.constraint_name = tc.constraint_name
+      and tc.constraint_type = 'CHECK'
     where cc.constraint_schema = ?
   `;
 
