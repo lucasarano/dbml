@@ -8,6 +8,7 @@ import {
   Enum,
   Field,
   FieldsDictionary,
+  IndexColumn,
   IndexesDictionary,
   Ref,
   RefEndpoint,
@@ -357,8 +358,14 @@ const generateIndexesAndConstraints = async (client: Client, schemas: string[]) 
         ix.indisunique AS is_unique,
         ix.indisprimary AS is_primary,
         am.amname AS index_type,
-        array_to_string(array_agg(a.attname ORDER BY x.n), ', ') AS columns,
-        pg_get_expr(ix.indexprs, ix.indrelid) AS expressions,
+        -- an expression has the attribute number 0 in indkey, so it has no pg_attribute row
+        json_agg(
+          CASE
+            WHEN a.attname IS NULL THEN json_build_object('type', 'expression', 'value', pg_get_indexdef(ix.indexrelid, x.n + 1, false))
+            ELSE json_build_object('type', 'column', 'value', a.attname)
+          END
+          ORDER BY x.n
+        ) AS columns,
         CASE
           WHEN ix.indisprimary THEN 'PRIMARY KEY'
           WHEN ix.indisunique THEN 'UNIQUE'
@@ -368,9 +375,9 @@ const generateIndexesAndConstraints = async (client: Client, schemas: string[]) 
         pg_class t
         JOIN pg_index ix ON t.oid = ix.indrelid
         JOIN pg_class i ON i.oid = ix.indexrelid
-        LEFT JOIN pg_attribute a ON a.attrelid = t.oid AND a.attnum = ANY(ix.indkey)
         JOIN pg_am am ON i.relam = am.oid
-        LEFT JOIN generate_subscripts(ix.indkey, 1) AS x(n) ON a.attnum = ix.indkey[x.n]
+        JOIN generate_subscripts(ix.indkey, 1) AS x(n) ON TRUE
+        LEFT JOIN pg_attribute a ON a.attrelid = t.oid AND a.attnum = ix.indkey[x.n]
       WHERE
         t.relkind IN ('r', 'p')
         AND t.relname NOT LIKE 'pg_%'
@@ -386,7 +393,6 @@ const generateIndexesAndConstraints = async (client: Client, schemas: string[]) 
       ii.is_primary,
       ii.index_type,
       ii.columns AS index_columns,
-      ii.expressions AS index_expressions,
       ii.constraint_type  -- Retained constraint type here
     FROM
       user_tables ut
@@ -404,9 +410,7 @@ const generateIndexesAndConstraints = async (client: Client, schemas: string[]) 
   const { outOfLineIndexes, inlineIndexes } = indexListResult.rows.reduce((acc, row) => {
     const { constraint_type, index_columns } = row;
 
-    if (index_columns === 'null' || index_columns.trim() === '') return acc;
-
-    const isSingleColumn = index_columns.split(',').length === 1;
+    const isSingleColumn = index_columns.length === 1 && index_columns[0].type === 'column';
     const isInlineIndex = isSingleColumn && (constraint_type === 'PRIMARY KEY' || constraint_type === 'UNIQUE');
     if (isInlineIndex) {
       acc.inlineIndexes.push(row);
@@ -423,33 +427,18 @@ const generateIndexesAndConstraints = async (client: Client, schemas: string[]) 
       index_name,
       index_type,
       index_columns,
-      index_expressions,
       is_primary,
       is_unique,
     } = indexRow;
-    const indexColumns = index_columns.split(',').map((column: string) => {
-      return {
-        type: 'column',
-        value: column.trim(),
-      };
-    });
-
-    const indexExpressions = index_expressions
-      ? index_expressions.split(',').map((expression: string) => {
-          return {
-            type: 'expression',
-            value: expression,
-          };
-        })
-      : [];
 
     const index = {
       name: index_name,
       type: index_type,
-      columns: [
-        ...indexColumns,
-        ...indexExpressions,
-      ],
+      columns: index_columns.map(({ type, value }: IndexColumn) => ({
+        type,
+        // pg_get_indexdef puts an expression that is not a function call in parentheses, remove them
+        value: type === 'expression' && value.startsWith('(') ? value.slice(1, -1) : value,
+      })),
       pk: !!is_primary,
       unique: !is_primary && !!is_unique,
     };
@@ -476,7 +465,7 @@ const generateIndexesAndConstraints = async (client: Client, schemas: string[]) 
     const key = `${table_schema}.${table_name}`;
     if (!tableConstraints[key]) tableConstraints[key] = {};
 
-    const columnNames = index_columns.split(',').map((column: string) => column.trim());
+    const columnNames = index_columns.map((column: IndexColumn) => column.value);
     columnNames.forEach((columnName: string) => {
       if (!tableConstraints[key][columnName]) tableConstraints[key][columnName] = { checks: [] };
       if (constraint_type === 'PRIMARY KEY') {

@@ -168,4 +168,55 @@ describe('@dbml/connector', () => {
       await client.end();
     }
   });
+
+  test('postgres keeps indexes on expressions with their columns in order', async () => {
+    const testDir = path.join(__dirname, 'connectors', 'postgres');
+    const { connection } = JSON.parse(fs.readFileSync(path.join(testDir, 'connection.json'), 'utf-8'));
+    const schema = `dbml_expression_index_${Math.random().toString(16).slice(2)}`;
+    const client = new Client({ connectionString: connection });
+
+    await client.connect();
+    try {
+      await client.query(`CREATE SCHEMA "${schema}"`);
+      await client.query(`
+        CREATE TABLE "${schema}".users (
+          id integer PRIMARY KEY,
+          email text,
+          name text,
+          a integer,
+          b integer
+        );
+        CREATE UNIQUE INDEX users_email_key ON "${schema}".users (lower(email));
+        CREATE INDEX users_a_b_idx ON "${schema}".users (coalesce(a, 0), (a + b));
+        CREATE INDEX users_name_b_idx ON "${schema}".users (lower(name), b);
+        CREATE INDEX users_a_name_b_idx ON "${schema}".users (a, lower(name), b);
+      `);
+
+      const schemaJson = await connector.fetchSchemaJson(`${connection}?schemas=${schema}`, 'postgres');
+      const indexes = Object.fromEntries(schemaJson.indexes[`${schema}.users`].map(({ name, unique, columns }) => [name, { unique, columns }]));
+
+      expect(indexes).toEqual({
+        users_email_key: {
+          unique: true,
+          columns: [{ type: 'expression', value: 'lower(email)' }],
+        },
+        users_a_b_idx: {
+          unique: false,
+          columns: [{ type: 'expression', value: 'COALESCE(a, 0)' }, { type: 'expression', value: '(a + b)' }],
+        },
+        users_name_b_idx: {
+          unique: false,
+          columns: [{ type: 'expression', value: 'lower(name)' }, { type: 'column', value: 'b' }],
+        },
+        users_a_name_b_idx: {
+          unique: false,
+          columns: [{ type: 'column', value: 'a' }, { type: 'expression', value: 'lower(name)' }, { type: 'column', value: 'b' }],
+        },
+      });
+      expect(schemaJson.tableConstraints[`${schema}.users`]).toEqual({ id: { checks: [], pk: true } });
+    } finally {
+      await client.query(`DROP SCHEMA IF EXISTS "${schema}" CASCADE`);
+      await client.end();
+    }
+  });
 });
