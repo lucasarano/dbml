@@ -6,6 +6,7 @@ Table "TEST_SCHEMA"."ONE" {
   "hire_date" DATE [note: 'Date when the employee was hired']
   "department" VARCHAR(50) [note: 'Department where the employee works']
   "salary" DECIMAL(10,2) [note: '''Employee\'s annual salary''']
+  Note: '''This table stores information about company\'s employees'''
 }
 
 Table "TEST_SCHEMA"."TWO" {
@@ -17,4 +18,10 @@ Table "TEST_SCHEMA"."TWO" {
   "department" VARCHAR(50) [note: 'Department where the employee works']
   "salary" DECIMAL(10,2) [note: '''Employee\'s annual salary''']
   Note: 'Another comment for employees table'
+}
+
+Table "TEST_SCHEMA"."THREE" {
+  "event_id" INT [not null]
+  "created_on" DATE
+  Note: 'Events, clustered by day'
 }

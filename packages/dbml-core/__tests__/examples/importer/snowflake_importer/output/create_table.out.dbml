@@ -418,6 +418,7 @@ Table "DIRECTION" {
 
 Table "t_comment" {
   "i" int
+  Note: '''\\\'test\\\''''
 }
 
 Table "T_NULL_NOT_NULL" {

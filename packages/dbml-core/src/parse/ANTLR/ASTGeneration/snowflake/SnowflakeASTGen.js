@@ -1,4 +1,6 @@
-import { flatten, flattenDepth, isEmpty } from 'lodash-es';
+import {
+  flatten, flattenDepth, isEmpty, last,
+} from 'lodash-es';
 import SnowflakeParserVisitor from '../../parsers/snowflake/SnowflakeParserVisitor';
 import {
   Enum, Field, Index, Table, TableRecord,
@@ -323,7 +325,7 @@ export default class SnowflakeASTGen extends SnowflakeParserVisitor {
   visitCreate_table_clause (ctx) {
     return {
       definitions: ctx.column_decl_item_list_paren().accept(this),
-      tableNote: ctx.comment_clause().map((c) => c.accept(this))?.[-1],
+      tableNote: last(ctx.comment_clause())?.accept(this),
     };
   }
 

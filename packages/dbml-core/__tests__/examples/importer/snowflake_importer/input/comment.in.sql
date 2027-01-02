@@ -29,6 +29,11 @@ COMMENT = 'This table stores information about company employees'
 COMMENT = 'Another comment for employees table'
 ;
 
+CREATE OR REPLACE TABLE TEST_SCHEMA.THREE (
+  event_id INT NOT NULL,
+  created_on DATE
+) CLUSTER BY (created_on) COMMENT = 'Events, clustered by day';
+
 comment on database d is 'd';
 comment on file format f is 'f';
 comment on function f is 'f';
